@@ -1,0 +1,19 @@
+# Credentials — NEVER commit
+.env
+*.env
+config/accounts.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test outputs
+test_output/
+*.log

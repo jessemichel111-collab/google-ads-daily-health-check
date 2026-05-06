@@ -1,0 +1,23 @@
+[
+  {
+    "name": "Ewals",
+    "subject_pattern": "Ewals daily report",
+    "currency": "EUR",
+    "thresholds": null
+  },
+  {
+    "name": "Smartgyro",
+    "subject_pattern": "Smartgyro daily metrics",
+    "currency": "EUR",
+    "thresholds": null
+  },
+  {
+    "name": "ARBOcentrum",
+    "subject_pattern": "ARBO daily",
+    "currency": "EUR",
+    "thresholds": {
+      "cost_alert_pct": 0.75,
+      "min_cost_for_compare": 10.0
+    }
+  }
+]
