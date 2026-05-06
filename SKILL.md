@@ -66,21 +66,25 @@ If the user says they're new to this skill (no `.env` exists, no `accounts.json`
 
 Detection: if `~/Downloads/daily-health-check.env` and `config/accounts.json` both exist → run the script. Otherwise → run setup.py.
 
-## Architecture (for debugging)
+## Architecture (for debugging) — MCC flow
 
 ```
-Google Ads (per account)
-  ↓ scheduled daily CSV email (Google Ads native feature, configured by user)
+Google Ads MCC (Manager account)
+  ↓ ONE scheduled daily CSV email, grouped by Account name
 Gmail inbox
-  ↓ IMAP fetch via Gmail App Password
+  ↓ IMAP fetch via Gmail App Password (one search per day)
 daily_check.py
-  ├─ parse_csv.py          → today's metrics dict
-  ├─ storage.py            → load 7d history, save today's snapshot
-  ├─ anomaly_rules.py      → threshold-based anomaly detection
-  └─ compose_report.py     → HTML email body
+  ├─ parse_csv.py          → parse_metrics_by_account() → dict {account_name: metrics}
+  ├─ storage.py            → load 7d history per account, save today's snapshot
+  ├─ anomaly_rules.py      → threshold-based anomaly detection per account
+  └─ compose_report.py     → HTML email body (sections per account)
   ↓ SMTP send via Gmail App Password
 User's inbox
 ```
+
+The user has manager (MCC) access to all client accounts, so we use ONE
+scheduled report at MCC level rather than 6 separate per-account reports.
+Saves setup time and uses only one Gmail subject pattern.
 
 ## Files
 

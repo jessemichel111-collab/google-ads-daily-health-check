@@ -26,6 +26,9 @@ COL_ALIASES = {
     "conv_value":   ["conv. value", "conversion value", "conversiewaarde", "conv value"],
 }
 
+# Account-name column aliases (used for MCC reports that group by account)
+ACCOUNT_COL_ALIASES = ["account name", "account", "klant", "customer name", "customer", "client"]
+
 
 def _detect_encoding(path: str | Path) -> str:
     """Sniff BOM to pick encoding. Falls back to utf-8."""
@@ -81,18 +84,15 @@ def _find_column(headers: list[str], aliases: list[str]) -> int:
     return -1
 
 
-def parse_metrics_csv(csv_path: str | Path) -> dict:
+def _parse_csv_to_rows(csv_path: str | Path) -> tuple[list[str], list[list[str]]]:
     """
-    Parse Google Ads daily report CSV into aggregated metrics.
-
-    Returns: {"cost": float, "conversions": float, "clicks": float,
-              "impressions": float, "conv_value": float, "rows": int}
+    Internal: returns (headers, data_rows). Handles encoding/delimiter/preamble/totals.
     """
     encoding = _detect_encoding(csv_path)
     with open(csv_path, encoding=encoding) as f:
         lines = f.readlines()
     if not lines:
-        return {"cost": 0, "conversions": 0, "clicks": 0, "impressions": 0, "conv_value": 0, "rows": 0}
+        return [], []
 
     # Find header row — first line with a recognized metric column AND a separator
     header_idx = 0
@@ -120,10 +120,24 @@ def parse_metrics_csv(csv_path: str | Path) -> dict:
         rows.append(row)
 
     if len(rows) < 2:
-        return {"cost": 0, "conversions": 0, "clicks": 0, "impressions": 0, "conv_value": 0, "rows": 0}
+        return [], []
 
-    headers = rows[0]
-    data = rows[1:]
+    return rows[0], rows[1:]
+
+
+def parse_metrics_csv(csv_path: str | Path) -> dict:
+    """
+    Parse Google Ads daily report CSV into aggregated metrics (single-account).
+
+    Returns: {"cost": float, "conversions": float, "clicks": float,
+              "impressions": float, "conv_value": float, "rows": int}
+
+    Use this for single-account reports. For MCC reports with multiple accounts,
+    use parse_metrics_by_account() instead.
+    """
+    headers, data = _parse_csv_to_rows(csv_path)
+    if not headers:
+        return {"cost": 0, "conversions": 0, "clicks": 0, "impressions": 0, "conv_value": 0, "rows": 0}
 
     col_idx = {key: _find_column(headers, aliases) for key, aliases in COL_ALIASES.items()}
 
@@ -135,3 +149,45 @@ def parse_metrics_csv(csv_path: str | Path) -> dict:
 
     totals["rows"] = len(data)
     return totals
+
+
+def parse_metrics_by_account(csv_path: str | Path) -> dict[str, dict]:
+    """
+    Parse an MCC-level Google Ads CSV that contains multiple accounts.
+
+    Groups rows by the "Account name" column (or alias). Returns:
+      {
+        "Ewals Cargo Care": {"cost": ..., "conversions": ..., "rows": N},
+        "Smartgyro": {"cost": ..., ...},
+        ...
+      }
+
+    Returns empty dict if the CSV doesn't have an Account column (caller should
+    fall back to parse_metrics_csv() if you expected single-account).
+    """
+    headers, data = _parse_csv_to_rows(csv_path)
+    if not headers:
+        return {}
+
+    account_col = _find_column(headers, ACCOUNT_COL_ALIASES)
+    if account_col < 0:
+        return {}
+
+    col_idx = {key: _find_column(headers, aliases) for key, aliases in COL_ALIASES.items()}
+
+    by_account: dict[str, dict] = {}
+    for row in data:
+        if account_col >= len(row):
+            continue
+        account_name = str(row[account_col]).strip()
+        if not account_name:
+            continue
+        if account_name not in by_account:
+            by_account[account_name] = {k: 0.0 for k in COL_ALIASES}
+            by_account[account_name]["rows"] = 0
+        for key, idx in col_idx.items():
+            if 0 <= idx < len(row):
+                by_account[account_name][key] += _parse_number(row[idx])
+        by_account[account_name]["rows"] += 1
+
+    return by_account

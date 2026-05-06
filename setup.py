@@ -94,58 +94,75 @@ def step_1_app_password() -> dict:
 
 
 def step_2_accounts_config():
-    """Build accounts.json interactively."""
+    """Build accounts.json interactively (MCC flow)."""
     print()
     print("=" * 60)
-    print("STEP 2 / 4 — Account configuration")
+    print("STEP 2 / 4 — Account configuration (MCC flow)")
     print("=" * 60)
     print()
-    print("For each Google Ads account, we need:")
-    print("  - A short name (used in the daily email sections)")
-    print("  - A Gmail subject pattern that uniquely identifies its scheduled report")
+    print("This skill expects ONE Google Ads MCC scheduled report email per day,")
+    print("containing data for all accounts grouped by 'Account name'.")
+    print()
+    print("We need:")
+    print("  1. The Gmail subject pattern of that single MCC report email")
+    print("  2. For each account: a short display name and (optionally) a CSV-match")
+    print("     substring (e.g. CSV says 'Ewals Cargo Care 1', display as 'Ewals')")
     print()
 
     if ACCOUNTS_CONFIG.exists():
         print(f"accounts.json already exists at: {ACCOUNTS_CONFIG}")
-        choice = input("(r)eplace, (k)eep, or (e)dit? [k] ").strip().lower() or "k"
+        choice = input("(r)eplace, (k)eep, or (e)dit manually? [k] ").strip().lower() or "k"
         if choice == "k":
             return json.loads(ACCOUNTS_CONFIG.read_text(encoding="utf-8"))
         if choice == "e":
-            print("Open accounts.json in your editor, then re-run setup.")
+            print(f"Open {ACCOUNTS_CONFIG} in your editor, then re-run setup.")
             return None
+
+    print()
+    subject_pattern = input(
+        "MCC report subject pattern (e.g. 'MCC daily metrics'): "
+    ).strip()
+    if not subject_pattern:
+        print("No subject pattern given. Skipping config — you can edit accounts.json manually later.")
+        return None
 
     accounts = []
     n = 1
+    print()
+    print("Now enter each account. Display name is what shows in the daily email.")
+    print("CSV-match is optional — if blank, the display name is used to find rows in the CSV.")
+    print()
     while True:
-        print(f"\n--- Account {n} ---")
-        name = input(f"Account name (or blank to finish): ").strip()
+        print(f"--- Account {n} ---")
+        name = input(f"Display name (or blank to finish): ").strip()
         if not name:
             break
-        subject_pattern = input(
-            f"Gmail subject pattern (e.g. 'Ewals daily report'): "
+        csv_match = input(
+            f"CSV-match substring [default: '{name}']: "
         ).strip()
-        if not subject_pattern:
-            print("Skipping — subject pattern required.")
-            continue
-        accounts.append({
-            "name": name,
-            "subject_pattern": subject_pattern,
-            "currency": "EUR",
-            "thresholds": None,  # null = use defaults from anomaly_rules.py
-        })
+        entry: dict = {"name": name, "thresholds": None}
+        if csv_match and csv_match != name:
+            entry["csv_match"] = csv_match
+        accounts.append(entry)
+        print()
         n += 1
 
     if not accounts:
-        print("No accounts configured. Exiting.")
+        print("No accounts entered. Exiting step 2.")
         return None
 
+    cfg = {
+        "subject_pattern": subject_pattern,
+        "accounts": accounts,
+    }
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     ACCOUNTS_CONFIG.write_text(
-        json.dumps(accounts, indent=2, ensure_ascii=False),
+        json.dumps(cfg, indent=2, ensure_ascii=False),
         encoding="utf-8",
     )
     print(f"\n✓ Saved {len(accounts)} accounts to: {ACCOUNTS_CONFIG}")
-    return accounts
+    print(f"  Subject pattern: \"{subject_pattern}\"")
+    return cfg
 
 
 def step_3_test_connection(creds: dict):
